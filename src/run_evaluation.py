@@ -8,7 +8,7 @@ from datetime import datetime
 # Ensure src is in path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from data_loader import Market1501Dataset
+from data_loader import Market1501Dataset, RGBNT201Dataset
 from reid_agent import MockReIDAgent, OpenAIReIDAgent, RandomReIDAgent, LangChainReIDAgent, EvolutionaryReIDAgent
 from memory_plugin import MemoryPlugin
 
@@ -73,10 +73,13 @@ def generate_report(results, accuracy, agent_name, output_file="report.md"):
 
 def run_evaluation(agent_name, data_dir, num_trials=10, gallery_size=10, query_size=1,
                    api_key=None, report_path="report.md", model="gpt-4o",
-                   base_url=None, use_memory=True):
+                   base_url=None, use_memory=True, dataset_type="market1501"):
 
     logging.info(f"Loading dataset from {data_dir}...")
-    dataset = Market1501Dataset(data_dir)
+    if dataset_type == "rgbnt201":
+        dataset = RGBNT201Dataset(data_dir)
+    else:
+        dataset = Market1501Dataset(data_dir)
 
     if agent_name == "mock":
         agent = MockReIDAgent()
@@ -207,6 +210,7 @@ if __name__ == "__main__":
     model        = config.get("model",    "gpt-4o")
     base_url     = config.get("base_url")
     use_memory   = config.get("use_memory", True)
+    dataset_type = config.get("dataset", "market1501")
     report_path  = args.report if args.report != "report.md" else config.get("report", "report.md")
 
     # 设置 logging（必须在所有 print/logging 调用之前）
@@ -214,4 +218,4 @@ if __name__ == "__main__":
 
     run_evaluation(agent, data_dir, trials, gallery_size, query_size,
                    api_key, report_path, model=model, base_url=base_url,
-                   use_memory=use_memory)
+                   use_memory=use_memory, dataset_type=dataset_type)

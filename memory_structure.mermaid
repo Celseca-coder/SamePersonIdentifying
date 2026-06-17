@@ -1,0 +1,61 @@
+graph TD
+    subgraph Agent["EvolutionaryReIDAgent (predict)"]
+        A1["1. MCTS 选择父节点<br/>_select_node()"]
+        A2["2. Fireworks 变异生成新 Prompt<br/>_get_evolved_prompt()"]
+        A3["3. Predictor 执行 ReID<br/>predict_with_thinking()"]
+        A4["4. 回传奖励 / 记录经验<br/>journal.update_mcts()"]
+        A5["5. 判错时触发 Reflector<br/>_call_reflector()"]
+        A1 --> A2 --> A3 --> A4 --> A5
+    end
+
+    MP["MemoryPlugin<br/>(use_memory 开关，禁用时全部 no-op)"]
+    A2 -- "get_compressed_context()" --> MP
+    A4 -- "add_trial(prompt, is_correct, analysis)" --> MP
+    A5 -- "add_error_case(query, wrong, correct, thinking)" --> MP
+    A5 -- "sample_reflection_cases()" --> MP
+    A5 -- "add_reflection(fp_fix, fn_fix)" --> MP
+
+    MP --> RM["ReIDMemoryModule"]
+
+    subgraph ShortTerm["短时记忆 short_term_memory.json (单 session 内, 结束后清空)"]
+        ST1["trials: []<br/>每次 trial 简要记录<br/>{prompt_summary, is_correct, analysis_highlights}"]
+        ST2["error_cases: [] (上限 20 条)<br/>{query_paths, wrong_path(FP),<br/>correct_path(FN), thinking}"]
+        ST3["current_patterns: []"]
+    end
+
+    subgraph LongTerm["长时记忆 long_term_memory.json (跨 session 持久化)"]
+        LT1["success_experiences: []<br/>(accuracy ≥ 0.5, 上限 10)<br/>{summary, accuracy, best_prompt}"]
+        LT2["failure_experiences: []<br/>(accuracy < 0.5 或单次判错摘要, 上限 10)<br/>{summary: 'FP matched X, FN missed Y',<br/>thinking}"]
+        LT3["fp_reflections: []<br/>(Reflector 生成的'防认错人'建议, 上限 5)"]
+        LT4["fn_reflections: []<br/>(Reflector 生成的'防漏人'建议, 上限 5)"]
+        LT5["best_prompts: []<br/>(历史最佳 Prompt, 上限 5)"]
+        LT6["high_level_wisdom: ''"]
+    end
+
+    RM -- "add_trial()" --> ST1
+    RM -- "add_error_case()" --> ST2
+    RM -- "sample_reflection_cases()<br/>随机抽 1 FP + 1 FN" --> ST2
+    RM -- "summarize_to_long_term()<br/>session 结束时调用" --> LT1
+    RM -- "summarize_to_long_term()" --> LT2
+    RM -- "把 error_cases 摘要写入" --> LT2
+    RM -- "add_reflection()" --> LT3
+    RM -- "add_reflection()" --> LT4
+    RM -- "summarize_to_long_term(best_prompt=...)" --> LT5
+
+    RM -- "summarize_to_long_term() 结束后<br/>清空 short_term" --> Clear["short_term 重置为<br/>{trials: [], error_cases: [], current_patterns: []}"]
+
+    CTX["get_compressed_context()<br/>压缩生成给 Predictor 的上下文字符串"]
+    ST1 -- "最近 5 条 trial" --> CTX
+    LT1 -- "最近 3 条成功经验" --> CTX
+    LT2 -- "最近 5 条失败经验 + thinking" --> CTX
+    LT3 -- "最近 2 条 FP 建议" --> CTX
+    LT4 -- "最近 2 条 FN 建议" --> CTX
+    LT5 -- "最近 3 条最佳 Prompt" --> CTX
+    CTX -- "注入 evolved prompt<br/>(Context: ...)" --> A2
+
+    style MP fill:#e8f4fd,stroke:#5b9bd5
+    style RM fill:#e8f4fd,stroke:#5b9bd5
+    style ShortTerm fill:#fff4e6,stroke:#e8a33d
+    style LongTerm fill:#e9f7ef,stroke:#52a675
+    style CTX fill:#fde9e9,stroke:#d9685f
+    style Clear fill:#f5f5f5,stroke:#999,stroke-dasharray: 5 5
